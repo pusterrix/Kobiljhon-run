@@ -1,0 +1,631 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<title>Кобилджон и Тимофей — погоня по лестнице</title>
+<style>
+  * { margin:0; padding:0; box-sizing:border-box; -webkit-tap-highlight-color: transparent; }
+  html, body {
+    height:100%; overflow:hidden; background:#0b0f18;
+    font-family: system-ui, "Segoe UI", Arial, sans-serif;
+    touch-action:none; user-select:none; -webkit-user-select:none;
+  }
+  canvas { display:block; touch-action:none; }
+
+  #ui {
+    position:fixed; top:10px; left:10px; z-index:10;
+    background:rgba(15,22,34,.88);
+    border:1px solid rgba(120,170,255,.25);
+    border-radius:14px; padding:12px 14px; color:#dbe6ff;
+    width:270px; max-width:calc(100vw - 20px);
+    backdrop-filter: blur(6px);
+    box-shadow:0 10px 30px rgba(0,0,0,.5);
+    transition: max-height .25s ease, padding .25s ease;
+    max-height:400px; overflow:hidden;
+  }
+  #ui.collapsed { padding:8px 12px; max-height:44px; }
+  #ui.collapsed .body { display:none; }
+
+  #ui h1 {
+    font-size:12px; letter-spacing:.6px; color:#8fb8ff;
+    font-weight:700; text-transform:uppercase;
+    display:flex; align-items:center; justify-content:space-between;
+    cursor:pointer; user-select:none;
+  }
+  #ui h1 .toggle {
+    font-size:14px; color:#5b9dff; padding:0 4px;
+  }
+  #ui .body { margin-top:12px; }
+  .row { margin-bottom:12px; }
+  .row label {
+    display:flex; justify-content:space-between; font-size:12px;
+    margin-bottom:6px; color:#9fb0cc;
+  }
+  .row label b { color:#fff; font-variant-numeric:tabular-nums; }
+  input[type=range] {
+    width:100%; -webkit-appearance:none; appearance:none;
+    height:6px; border-radius:3px; background:#243349;
+    outline:none; touch-action:none;
+  }
+  input[type=range]::-webkit-slider-thumb {
+    -webkit-appearance:none; width:22px; height:22px; border-radius:50%;
+    background:#5b9dff; cursor:pointer; border:2px solid #0b0f18;
+    box-shadow:0 0 8px rgba(91,157,255,.8);
+  }
+  input[type=range]::-moz-range-thumb {
+    width:22px; height:22px; border-radius:50%; background:#5b9dff;
+    cursor:pointer; border:2px solid #0b0f18;
+  }
+  .hint { font-size:11px; color:#6b7c99; line-height:1.6; margin-top:4px; }
+  .hint kbd {
+    background:#1b2638; border:1px solid #2e3f59; border-radius:4px;
+    padding:1px 5px; font-size:10px; color:#9fb0cc;
+  }
+
+  #touch {
+    position:fixed; left:0; right:0; bottom:0; z-index:9;
+    display:none; justify-content:space-between; align-items:flex-end;
+    padding: 0 18px calc(18px + env(safe-area-inset-bottom)) 18px;
+    pointer-events:none;
+  }
+  #touch .btn {
+    pointer-events:auto;
+    width:100px; height:100px; border-radius:50%;
+    background:rgba(91,157,255,.18);
+    border:2px solid rgba(91,157,255,.55);
+    color:#dbe6ff; font-size:44px; font-weight:700;
+    display:flex; align-items:center; justify-content:center;
+    backdrop-filter: blur(6px);
+    box-shadow: 0 8px 24px rgba(0,0,0,.4);
+    transition: transform .08s, background .08s;
+    -webkit-tap-highlight-color: transparent;
+  }
+  #touch .btn:active,
+  #touch .btn.pressed {
+    background:rgba(91,157,255,.45);
+    transform:scale(0.94);
+  }
+
+  @media (hover: none) and (pointer: coarse) {
+    #touch { display:flex; }
+    .hint { display:none; }
+  }
+  @media (max-width: 500px) {
+    #touch .btn { width:86px; height:86px; font-size:38px; }
+    #ui { width:240px; }
+  }
+
+  #over {
+    position:fixed; inset:0; display:none; align-items:center;
+    justify-content:center; background:rgba(8,10,16,.78);
+    z-index:20; backdrop-filter: blur(3px);
+    padding:20px;
+  }
+  #over.show { display:flex; }
+  #over .card {
+    text-align:center; padding:26px 36px; border-radius:18px;
+    background:#131b2b; border:1px solid rgba(255,90,90,.35);
+    box-shadow:0 20px 60px rgba(0,0,0,.6);
+    max-width:calc(100vw - 40px);
+  }
+  #over h2 { color:#ff6b6b; font-size:24px; margin-bottom:10px; }
+  #over p { color:#93a4c2; font-size:14px; margin-bottom:22px; }
+  #over button {
+    background:#5b9dff; color:#04101f; border:none;
+    padding:14px 28px; border-radius:10px; font-size:16px;
+    font-weight:700; cursor:pointer; transition:.15s;
+    -webkit-tap-highlight-color: transparent;
+  }
+  #over button:active { background:#7fb2ff; transform:scale(0.97); }
+</style>
+</head>
+<body>
+
+<canvas id="game"></canvas>
+
+<div id="ui">
+  <h1 id="uiHeader">
+    <span>Погоня по лестнице</span>
+    <span class="toggle" id="uiToggle">−</span>
+  </h1>
+  <div class="body">
+    <div class="row">
+      <label>Кобилджон <b id="v1">3.6</b></label>
+      <input id="s1" type="range" min="1" max="9" step="0.1" value="3.6">
+    </div>
+    <div class="row">
+      <label>Тимофей <b id="v2">3.2</b></label>
+      <input id="s2" type="range" min="1" max="9" step="0.1" value="3.2">
+    </div>
+    <div class="hint">
+      <kbd>↑</kbd> / <kbd>W</kbd> — бежать вверх<br>
+      <kbd>↓</kbd> / <kbd>S</kbd> — спускаться вниз<br>
+      Не дай Тимофею догнать!
+    </div>
+  </div>
+</div>
+
+<div id="touch">
+  <div class="btn down" id="btnDown">↓</div>
+  <div class="btn up"   id="btnUp">↑</div>
+</div>
+
+<div id="over">
+  <div class="card">
+    <h2 id="overTitle">Тимофей догнал!</h2>
+    <p id="overText"></p>
+    <button id="again">Попробовать снова</button>
+  </div>
+</div>
+
+<script>
+(() => {
+  'use strict';
+
+  const canvas = document.getElementById('game');
+  const ctx = canvas.getContext('2d');
+
+  let W = 0, H = 0, DPR = 1;
+  function resize() {
+    DPR = Math.min(window.devicePixelRatio || 1, 2);
+    W = window.innerWidth;
+    H = window.innerHeight;
+    canvas.width  = Math.floor(W * DPR);
+    canvas.height = Math.floor(H * DPR);
+    canvas.style.width  = W + 'px';
+    canvas.style.height = H + 'px';
+    ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+  }
+  window.addEventListener('resize', resize);
+  window.addEventListener('orientationchange', () => setTimeout(resize, 150));
+  resize();
+
+  const TW = 92;
+  const RH = 60;
+
+  function pathPos(s) {
+    const i = Math.floor(s);
+    const f = s - i;
+    if (f < 0.5) {
+      const t = f * 2;
+      return { x: i * TW + t * TW, y: -i * RH };
+    }
+    const t = (f - 0.5) * 2;
+    return { x: (i + 1) * TW, y: -i * RH - t * RH };
+  }
+
+  const state = {
+    playerS: 3.5,
+    timoS: 0.5,
+    playerSpeed: 3.6,
+    timoSpeed: 3.2,
+    phase: 0,
+    timoPhase: 0,
+    playerMoving: false,
+    camX: 0,
+    camY: 0,
+    running: true,
+    time: 0,
+    touchUp: false,
+    touchDown: false
+  };
+
+  function snapCamera() {
+    const p = pathPos(state.playerS);
+    state.camX = p.x - W * 0.32;
+    state.camY = p.y - H * 0.62;
+  }
+
+  function reset() {
+    state.playerS = 3.5;
+    state.timoS = 0.5;
+    state.phase = 0;
+    state.timoPhase = 0;
+    state.time = 0;
+    state.running = true;
+    state.playerMoving = false;
+    state.touchUp = false;
+    state.touchDown = false;
+    document.getElementById('over').classList.remove('show');
+    snapCamera();
+  }
+
+  const keys = Object.create(null);
+  window.addEventListener('keydown', (e) => {
+    if (['ArrowUp','ArrowDown','ArrowLeft','ArrowRight','Space'].includes(e.code)) {
+      e.preventDefault();
+    }
+    keys[e.code] = true;
+
+    if (!state.running && (e.code === 'Space' || e.code === 'Enter')) {
+      reset();
+    }
+  });
+  window.addEventListener('keyup', (e) => { keys[e.code] = false; });
+
+  function bindButton(el, onDown, onUp) {
+    const press = (e) => {
+      e.preventDefault();
+      el.classList.add('pressed');
+      onDown();
+    };
+    const release = (e) => {
+      e.preventDefault();
+      el.classList.remove('pressed');
+      onUp();
+    };
+    el.addEventListener('touchstart', press, { passive: false });
+    el.addEventListener('touchend', release, { passive: false });
+    el.addEventListener('touchcancel', release, { passive: false });
+    el.addEventListener('mousedown', press);
+    el.addEventListener('mouseup', release);
+    el.addEventListener('mouseleave', release);
+  }
+
+  const btnUp = document.getElementById('btnUp');
+  const btnDown = document.getElementById('btnDown');
+
+  bindButton(btnUp,
+    () => { state.touchUp = true; },
+    () => { state.touchUp = false; }
+  );
+  bindButton(btnDown,
+    () => { state.touchDown = true; },
+    () => { state.touchDown = false; }
+  );
+
+  const ui = document.getElementById('ui');
+  const uiHeader = document.getElementById('uiHeader');
+  const uiToggle = document.getElementById('uiToggle');
+
+  uiHeader.addEventListener('click', () => {
+    ui.classList.toggle('collapsed');
+    uiToggle.textContent = ui.classList.contains('collapsed') ? '+' : '−';
+  });
+
+  if (window.innerWidth < 500) {
+    ui.classList.add('collapsed');
+    uiToggle.textContent = '+';
+  }
+
+  const s1 = document.getElementById('s1');
+  const s2 = document.getElementById('s2');
+  const v1 = document.getElementById('v1');
+  const v2 = document.getElementById('v2');
+
+  s1.addEventListener('input', () => {
+    state.playerSpeed = parseFloat(s1.value);
+    v1.textContent = state.playerSpeed.toFixed(1);
+  });
+  s2.addEventListener('input', () => {
+    state.timoSpeed = parseFloat(s2.value);
+    v2.textContent = state.timoSpeed.toFixed(1);
+  });
+
+  document.getElementById('again').addEventListener('click', reset);
+
+  function update(dt) {
+    if (!state.running) return;
+
+    let dir = 0;
+    if (keys['ArrowUp'] || keys['KeyW'] || state.touchUp) dir = 1;
+    if (keys['ArrowDown'] || keys['KeyS'] || state.touchDown) dir = -1;
+
+    state.playerMoving = dir !== 0;
+
+    if (dir !== 0) {
+      state.playerS += dir * state.playerSpeed * dt;
+      state.phase += state.playerSpeed * dt * 7;
+    }
+    if (state.playerS < 0.25) state.playerS = 0.25;
+
+    const diff = state.playerS - state.timoS;
+    const step = Math.sign(diff) * state.timoSpeed * dt;
+    if (Math.abs(step) >= Math.abs(diff)) {
+      state.timoS = state.playerS;
+    } else {
+      state.timoS += step;
+    }
+    state.timoPhase += state.timoSpeed * dt * 7;
+
+    if (Math.abs(state.playerS - state.timoS) < 0.42) {
+      state.running = false;
+      gameOver();
+    }
+
+    const p = pathPos(state.playerS);
+    const targetX = p.x - W * 0.32;
+    const targetY = p.y - H * 0.62;
+    const k = Math.min(1, dt * 6);
+    state.camX += (targetX - state.camX) * k;
+    state.camY += (targetY - state.camY) * k;
+
+    state.time += dt;
+  }
+
+  function gameOver() {
+    document.getElementById('overTitle').textContent = 'Тимофей догнал!';
+    document.getElementById('overText').textContent =
+      'Ты пробежал ' + Math.floor(state.playerS) + ' ступеней за ' +
+      state.time.toFixed(1) + ' с';
+    document.getElementById('over').classList.add('show');
+  }
+
+  function roundRect(x, y, w, h, r) {
+    ctx.beginPath();
+    if (ctx.roundRect) {
+      ctx.roundRect(x, y, w, h, r);
+    } else {
+      ctx.moveTo(x + r, y);
+      ctx.arcTo(x + w, y, x + w, y + h, r);
+      ctx.arcTo(x + w, y + h, x, y + h, r);
+      ctx.arcTo(x, y + h, x, y, r);
+      ctx.arcTo(x, y, x + w, y, r);
+      ctx.closePath();
+    }
+  }
+
+  function drawBackground() {
+    const g = ctx.createLinearGradient(0, 0, 0, H);
+    g.addColorStop(0, '#0a1220');
+    g.addColorStop(1, '#151d2e');
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, W, H);
+
+    const pw = 220, ph = 220;
+    const sx = Math.floor(state.camX / pw) * pw;
+    const sy = Math.floor(state.camY / ph) * ph;
+    for (let x = sx; x < state.camX + W + pw; x += pw) {
+      for (let y = sy; y < state.camY + H + ph; y += ph) {
+        const cx = Math.round(x / pw), cy = Math.round(y / ph);
+        if ((cx + cy) % 2 === 0) {
+          ctx.fillStyle = 'rgba(255,255,255,.014)';
+          ctx.fillRect(x - state.camX, y - state.camY, pw, ph);
+        }
+      }
+    }
+  }
+
+  function drawStairs() {
+    const i0 = Math.floor(state.camX / TW) - 2;
+    const i1 = Math.floor((state.camX + W) / TW) + 3;
+    const bottom = state.camY + H + 400;
+
+    ctx.beginPath();
+    ctx.moveTo(i0 * TW, -i0 * RH);
+    for (let i = i0; i <= i1; i++) {
+      ctx.lineTo(i * TW, -i * RH);
+      ctx.lineTo((i + 1) * TW, -i * RH);
+      ctx.lineTo((i + 1) * TW, -(i + 1) * RH);
+    }
+    ctx.lineTo((i1 + 1) * TW, bottom);
+    ctx.lineTo(i0 * TW, bottom);
+    ctx.closePath();
+
+    const grd = ctx.createLinearGradient(0, state.camY, 0, state.camY + H);
+    grd.addColorStop(0, '#1b2536');
+    grd.addColorStop(1, '#0c121d');
+    ctx.fillStyle = grd;
+    ctx.fill();
+
+    ctx.beginPath();
+    ctx.moveTo(i0 * TW, -i0 * RH);
+    for (let i = i0; i <= i1; i++) {
+      ctx.lineTo(i * TW, -i * RH);
+      ctx.lineTo((i + 1) * TW, -i * RH);
+      ctx.lineTo((i + 1) * TW, -(i + 1) * RH);
+    }
+    ctx.strokeStyle = '#3a4a66';
+    ctx.lineWidth = 3;
+    ctx.lineJoin = 'round';
+    ctx.stroke();
+
+    ctx.strokeStyle = 'rgba(110,150,210,.55)';
+    ctx.lineWidth = 2;
+    for (let i = i0; i <= i1; i++) {
+      ctx.beginPath();
+      ctx.moveTo(i * TW + 8, -i * RH - 2.5);
+      ctx.lineTo((i + 1) * TW - 8, -i * RH - 2.5);
+      ctx.stroke();
+    }
+  }
+
+  function drawKnife(hx, hy, sw) {
+    ctx.save();
+    ctx.translate(hx, hy);
+    ctx.rotate(-0.55 + sw * 0.28);
+
+    ctx.fillStyle = '#5a3a22';
+    roundRect(-13, -4, 17, 8, 3);
+    ctx.fill();
+
+    const g = ctx.createLinearGradient(4, -6, 38, 6);
+    g.addColorStop(0, '#eef3fb');
+    g.addColorStop(1, '#93a6c2');
+    ctx.fillStyle = g;
+    ctx.beginPath();
+    ctx.moveTo(4, -5);
+    ctx.lineTo(27, -4);
+    ctx.lineTo(38, 0);
+    ctx.lineTo(27, 5);
+    ctx.lineTo(4, 5);
+    ctx.closePath();
+    ctx.fill();
+    ctx.strokeStyle = '#c6d3e6';
+    ctx.lineWidth = 1;
+    ctx.stroke();
+
+    ctx.restore();
+  }
+
+  function drawCharacter(wx, wy, phase, isTimo, moving) {
+    const sx = wx, sy = wy;
+    const sw  = moving ? Math.sin(phase) : 0;
+    const sw2 = moving ? Math.sin(phase + Math.PI) : 0;
+
+    const hipY = sy - 42;
+    const shoulderY = sy - 80;
+    const headY = sy - 100;
+
+    ctx.lineCap = 'round';
+
+    ctx.fillStyle = 'rgba(0,0,0,.32)';
+    ctx.beginPath();
+    ctx.ellipse(sx, sy, 20, 6, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.strokeStyle = isTimo ? '#28303f' : '#31507f';
+    ctx.lineWidth = 9;
+    ctx.beginPath();
+    ctx.moveTo(sx, hipY);
+    ctx.lineTo(sx + sw * 15, sy - 3);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.moveTo(sx, hipY);
+    ctx.lineTo(sx + sw2 * 15, sy - 3);
+    ctx.stroke();
+
+    ctx.fillStyle = '#1a2233';
+    ctx.beginPath();
+    ctx.ellipse(sx + sw * 15, sy - 3, 7, 4, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.beginPath();
+    ctx.ellipse(sx + sw2 * 15, sy - 3, 7, 4, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.fillStyle = isTimo ? '#3a4152' : '#3d7bd6';
+    roundRect(sx - 16, shoulderY, 32, hipY - shoulderY + 10, 9);
+    ctx.fill();
+
+    ctx.strokeStyle = isTimo ? '#3a4152' : '#3d7bd6';
+    ctx.lineWidth = 8;
+    ctx.beginPath();
+    ctx.moveTo(sx - 12, shoulderY + 8);
+    ctx.lineTo(sx - 12 + sw2 * 12, shoulderY + 38);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.moveTo(sx + 12, shoulderY + 8);
+    ctx.lineTo(sx + 12 + sw * 12, shoulderY + 38);
+    ctx.stroke();
+
+    ctx.fillStyle = '#f0c9a0';
+    ctx.beginPath();
+    ctx.arc(sx - 12 + sw2 * 12, shoulderY + 38, 5, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.beginPath();
+    ctx.arc(sx + 12 + sw * 12, shoulderY + 38, 5, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.fillStyle = '#f0c9a0';
+    ctx.beginPath();
+    ctx.arc(sx, headY, 16, 0, Math.PI * 2);
+    ctx.fill();
+
+    if (isTimo) {
+      ctx.fillStyle = '#f4f6fb';
+      ctx.beginPath();
+      ctx.ellipse(sx, headY + 1, 16, 17, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = '#c9d2e3';
+      ctx.lineWidth = 1.5;
+      ctx.stroke();
+
+      ctx.fillStyle = '#0b0f18';
+      ctx.beginPath();
+      ctx.ellipse(sx - 6, headY - 5, 3.6, 2.2, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.beginPath();
+      ctx.ellipse(sx + 6, headY - 5, 3.6, 2.2, 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.fillStyle = '#111722';
+      ctx.font = 'bold 11px Arial, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText('боб', sx, headY + 6);
+
+      drawKnife(sx + 12 + sw * 12, shoulderY + 38, sw);
+    } else {
+      ctx.fillStyle = '#3a2a1c';
+      ctx.beginPath();
+      ctx.arc(sx, headY - 3, 16, Math.PI, 0);
+      ctx.closePath();
+      ctx.fill();
+
+      ctx.fillStyle = '#1a1a1a';
+      ctx.beginPath();
+      ctx.arc(sx - 5, headY + 2, 2, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.beginPath();
+      ctx.arc(sx + 5, headY + 2, 2, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.strokeStyle = '#8a5a4a';
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.arc(sx, headY + 9, 3, 0, Math.PI);
+      ctx.stroke();
+    }
+  }
+
+  function drawHUD() {
+    const dist = Math.abs(state.playerS - state.timoS);
+
+    if (dist < 1.6) {
+      const a = Math.min(0.55, ((1.6 - dist) / 1.6) * 0.6);
+      const vg = ctx.createRadialGradient(
+        W / 2, H / 2, Math.min(W, H) * 0.22,
+        W / 2, H / 2, Math.max(W, H) * 0.75
+      );
+      vg.addColorStop(0, 'rgba(255,0,0,0)');
+      vg.addColorStop(1, 'rgba(255,0,0,' + a + ')');
+      ctx.fillStyle = vg;
+      ctx.fillRect(0, 0, W, H);
+    }
+
+    ctx.font = 'bold 15px system-ui, Arial, sans-serif';
+    ctx.textAlign = 'right';
+    ctx.textBaseline = 'alphabetic';
+    ctx.fillStyle = dist < 1.2 ? '#ff6b6b' : '#8fb8ff';
+    ctx.fillText('Дистанция: ' + dist.toFixed(2), W - 20, 34);
+  }
+
+  function draw() {
+    drawBackground();
+
+    ctx.save();
+    ctx.translate(-state.camX, -state.camY);
+
+    drawStairs();
+
+    const tp = pathPos(state.timoS);
+    drawCharacter(tp.x, tp.y, state.timoPhase, true, state.running);
+
+    const pp = pathPos(state.playerS);
+    drawCharacter(pp.x, pp.y, state.phase, false, state.playerMoving);
+
+    ctx.restore();
+
+    drawHUD();
+  }
+
+  let last = performance.now();
+  function loop(now) {
+    let dt = (now - last) / 1000;
+    last = now;
+    if (dt > 0.05) dt = 0.05;
+
+    update(dt);
+    draw();
+    requestAnimationFrame(loop);
+  }
+
+  reset();
+  requestAnimationFrame(loop);
+})();
+</script>
+</body>
+</html>
